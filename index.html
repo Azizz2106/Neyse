@@ -1,0 +1,136 @@
+<!DOCTYPE html>
+<html lang="az">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>nəysə</title>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@300;500;800&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#2a2cf5;--ink:#efeaff;--hot:#ff7a1a;--pink:#ff9ad5;--mint:#9dffd8;--sun:#ffe14d;
+box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0;background:var(--bg);color:var(--ink);font-family:"Bricolage Grotesque",system-ui,sans-serif;overflow:hidden}
+.rows{position:fixed;inset:0;display:flex;flex-direction:column;justify-content:space-around;pointer-events:none}
+.row{white-space:nowrap;font-weight:800;font-size:clamp(48px,11vw,120px);line-height:1;opacity:.16;animation:slide 40s linear infinite}
+.row:nth-child(even){animation-direction:reverse;opacity:.1;font-weight:300}
+.row:nth-child(3n){color:var(--pink);opacity:.22}
+@keyframes slide{from{transform:translateX(0)}to{transform:translateX(-50%)}}
+#lock{position:fixed;inset:0;display:grid;place-items:center;padding:20px;transition:opacity .7s,transform .7s}
+#lock.gone{opacity:0;transform:scale(1.4);pointer-events:none}
+.card{position:relative;width:min(440px,100%);background:var(--ink);color:#1b1180;border-radius:28px 28px 28px 6px;padding:28px 26px 24px;box-shadow:10px 10px 0 var(--hot)}
+.card h1{margin:0 0 4px;font-size:54px;line-height:1;font-weight:800;letter-spacing:-.03em}
+.card p{margin:0 0 18px;font-size:16px}
+.card .hint{margin:14px 0 0;font-size:14px;opacity:.8}
+.field{display:flex;gap:8px}
+input{flex:1;min-width:0;font:inherit;font-size:20px;font-weight:500;padding:12px 14px;border:3px solid #1b1180;border-radius:14px;background:#fff;color:#1b1180}
+input:focus-visible,button:focus-visible{outline:3px solid var(--hot);outline-offset:2px}
+button{font:inherit;font-weight:800;font-size:18px;border:3px solid #1b1180;background:var(--sun);color:#1b1180;border-radius:14px;padding:0 18px;cursor:pointer;transition:transform .15s}
+button:hover{transform:rotate(-4deg) scale(1.05)}
+.shake{animation:shake .45s}
+@keyframes shake{20%{transform:translateX(-14px) rotate(-2deg)}40%{transform:translateX(12px) rotate(2deg)}60%{transform:translateX(-8px)}80%{transform:translateX(6px)}}
+#msg{min-height:22px;margin-top:10px;font-weight:500;color:#c4310a}
+#site{position:fixed;inset:0;visibility:hidden}
+#site.on{visibility:visible}
+canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
+.bar{position:absolute;left:0;right:0;bottom:calc(14px + env(safe-area-inset-bottom,0px));display:flex;justify-content:space-between;align-items:center;padding:0 16px;gap:12px;pointer-events:none}
+.bar>*{pointer-events:auto}
+.count{font-weight:800;font-size:20px;background:var(--ink);color:#1b1180;padding:8px 14px;border-radius:12px}
+.bar button{height:44px}
+@media (prefers-reduced-motion:reduce){.row{animation-duration:200s}}
+</style>
+</head>
+<body>
+<div class="rows" id="rows" aria-hidden="true"></div>
+
+<div id="lock">
+  <div class="card" id="card">
+    <h1>nəysə</h1>
+    <p>Bura girmək üçün parol lazımdır.</p>
+    <div class="field">
+      <input id="pw" type="password" autocomplete="off" placeholder="parol..." aria-label="Parol">
+      <button id="go" type="button">gir</button>
+    </div>
+    <div id="msg" role="status"></div>
+    <p class="hint">İpucu: parol də “nəysə”dir.</p>
+  </div>
+</div>
+
+<div id="site">
+  <canvas id="cv"></canvas>
+  <div class="bar">
+    <div class="count">nəysə: <span id="n">0</span></div>
+    <button id="more" type="button">daha çox nəysə</button>
+  </div>
+</div>
+
+<script>
+(function(){
+  // arxa fon sətirləri
+  var rows=document.getElementById('rows'),unit='nəysə ',i,r;
+  for(i=0;i<8;i++){r=document.createElement('div');r.className='row';r.textContent=unit.repeat(40);r.style.animationDuration=(30+i*7)+'s';rows.appendChild(r);}
+
+  var pw=document.getElementById('pw'),msg=document.getElementById('msg'),card=document.getElementById('card');
+  var wrong=['yox, nəysə yaz.','yaxınsan. amma deyilsən.','“nəysə” yaz, sadəcə.','bir də cəhd et.','ipucuna bax, aşağıdadır.'],wi=0;
+  function norm(s){return s.trim().toLowerCase().replace(/ə/g,'e').replace(/ı/g,'i').replace(/ş/g,'s');}
+  function tryIn(){
+    if(norm(pw.value)==='neyse'){unlock();return;}
+    msg.textContent=wrong[wi++%wrong.length];
+    card.classList.remove('shake');void card.offsetWidth;card.classList.add('shake');
+    pw.select();
+  }
+  document.getElementById('go').addEventListener('click',tryIn);
+  pw.addEventListener('keydown',function(e){if(e.key==='Enter')tryIn();});
+  pw.focus();
+
+  // əsas səhifə
+  var cv=document.getElementById('cv'),ctx=cv.getContext('2d'),W,H,dpr=1,words=[],mouse={x:-999,y:-999},started=false;
+  var cols=['#efeaff','#ff9ad5','#ff7a1a','#9dffd8','#ffe14d'];
+  var forms=['nəysə','nəysə','nəysə','nəysə','nəysə?','nəysə!','NƏYSƏ','nəysəəəə','nəysə...'];
+  var reduce=matchMedia('(prefers-reduced-motion:reduce)').matches,speed=reduce?.2:1;
+  var nEl=document.getElementById('n');
+  function rnd(a,b){return a+Math.random()*(b-a);}
+  function add(x,y){
+    var s=rnd(16,Math.min(110,W/4)),a=rnd(0,Math.PI*2);
+    words.push({x:x==null?rnd(0,W):x,y:y==null?rnd(0,H):y,vx:Math.cos(a)*rnd(.2,1.2)*speed,vy:Math.sin(a)*rnd(.2,1.2)*speed,
+      s:s,rot:rnd(-.6,.6),vr:rnd(-.01,.01)*speed,c:cols[(Math.random()*cols.length)|0],t:forms[(Math.random()*forms.length)|0],
+      w:[300,500,800][(Math.random()*3)|0]});
+    nEl.textContent=words.length;
+  }
+  function size(){dpr=Math.min(devicePixelRatio||1,2);W=innerWidth;H=innerHeight;cv.width=W*dpr;cv.height=H*dpr;ctx.setTransform(dpr,0,0,dpr,0,0);}
+  function frame(){
+    ctx.clearRect(0,0,W,H);ctx.textAlign='center';ctx.textBaseline='middle';
+    for(var k=0;k<words.length;k++){
+      var w=words[k],dx=w.x-mouse.x,dy=w.y-mouse.y,d=Math.sqrt(dx*dx+dy*dy);
+      if(d<150&&d>0){var f=(150-d)/150*1.2;w.vx+=dx/d*f;w.vy+=dy/d*f;w.vr+=(dx>0?1:-1)*.004*f;}
+      w.vx*=.985;w.vy*=.985;
+      if(Math.abs(w.vx)+Math.abs(w.vy)<.25*speed){w.vx+=rnd(-.05,.05);w.vy+=rnd(-.05,.05);}
+      w.x+=w.vx;w.y+=w.vy;w.rot+=w.vr;
+      var m=w.s*2;
+      if(w.x<-m)w.x=W+m;else if(w.x>W+m)w.x=-m;
+      if(w.y<-m)w.y=H+m;else if(w.y>H+m)w.y=-m;
+      ctx.save();ctx.translate(w.x,w.y);ctx.rotate(w.rot);
+      ctx.font=w.w+' '+w.s+'px "Bricolage Grotesque",system-ui,sans-serif';
+      ctx.fillStyle=w.c;ctx.fillText(w.t,0,0);ctx.restore();
+    }
+    requestAnimationFrame(frame);
+  }
+  function unlock(){
+    document.getElementById('lock').classList.add('gone');
+    document.getElementById('site').classList.add('on');
+    if(started)return;started=true;size();
+    var count=Math.min(90,Math.max(40,(W*H/14000)|0));
+    for(var q=0;q<count;q++)add();
+    frame();
+  }
+  addEventListener('resize',function(){if(started)size();});
+  function pt(e){var t=e.touches?e.touches[0]:e;mouse.x=t.clientX;mouse.y=t.clientY;}
+  addEventListener('pointermove',pt);
+  addEventListener('touchmove',pt,{passive:true});
+  addEventListener('pointerleave',function(){mouse.x=mouse.y=-999;});
+  cv.addEventListener('pointerdown',function(e){for(var q=0;q<6;q++)add(e.clientX,e.clientY);});
+  document.getElementById('more').addEventListener('click',function(){for(var q=0;q<15;q++)add();});
+})();
+</script>
+</body>
+</html>
